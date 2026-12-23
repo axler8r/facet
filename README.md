@@ -34,6 +34,7 @@ facet scan --no-ignore /path/to/root
 facet scan --ignore-file /path/to/extra.ignore --verbose-ignore /path/to/root
 facet list /path/to/root
 facet list --list-missing /path/to/root
+facet untagged /path/to/root/subdir
 facet taxonomy add note string /path/to/root
 facet set a.file note 'hello world' /path/to/root
 facet get a.file --json /path/to/root
@@ -54,6 +55,13 @@ MISSING paths instead. Use `facet list --all [ROOT]` or `facet list -a [ROOT]`
 to list both states. `--all` overrides missing-only selection when both flags
 are supplied. Flags may appear before or after ROOT. Results are sorted by path
 and reflect stored catalogue state, not a fresh filesystem check.
+
+`facet untagged [PATH]` is read-only: it lists PRESENT catalogued files under
+PATH (default: the working directory) that have no attribute value, so run
+`facet scan` first or files added since the last scan are not seen. PATH is a
+scope, not a root; the catalogue root is found by searching upward from it.
+Paths are root-relative and sorted like `facet list`, MISSING files are
+excluded, and no matches produce empty output with a successful exit status.
 
 Only `init` and `scan` create catalogues. Other commands require an existing
 catalogue. `get`, `history`, and `unset` never register files; `set` can

@@ -90,6 +90,7 @@ proc usage() =
     s, "list [--list-missing|-m] [--all|-a] [ROOT]",
     "List present paths; -m selects missing, -a selects all",
   )
+  printCommandRow(s, "untagged [PATH]", "List scanned files with no attribute values")
   printCommandRow(s, "get PATH [--json] [ROOT]", "Show file details and attributes")
   printCommandRow(s, "set PATH ATTRIBUTE VALUE [ROOT]", "Set attribute value")
   printCommandRow(s, "unset PATH ATTRIBUTE [ROOT]", "Remove attribute value")
@@ -381,6 +382,37 @@ proc doList(args: seq[string]) =
     if listAll or rec.state == wantedState:
       echo rec.path
 
+proc doUntagged(args: seq[string]) =
+  var scopeArgument = ""
+  var havePath = false
+  var positionalOnly = false
+  for argument in args:
+    if not positionalOnly and argument == "--":
+      positionalOnly = true
+    else:
+      if not positionalOnly and argument.startsWith('-'):
+        raise newException(ValueError, "unsupported untagged option: " & argument)
+      if havePath:
+        raise newException(ValueError, "untagged requires [PATH]")
+      scopeArgument = argument
+      havePath = true
+  let target =
+    if havePath:
+      normalizedPath(absolutePath(scopeArgument))
+    else:
+      getCurrentDir()
+  let root = detectRoot(target)
+  let scope =
+    if target == root:
+      ""
+    else:
+      normalizeRelativePath(root, target)
+  let db = openCatalogue(root)
+  defer:
+    db.close()
+  for path in listUntaggedFiles(db, scope):
+    echo path
+
 proc doFind(args: seq[string]) =
   if args.len == 0:
     raise newException(ValueError, "find requires an expression")
@@ -434,6 +466,8 @@ proc main() =
       doHistory(args[1 .. ^1])
     of "list":
       doList(args[1 .. ^1])
+    of "untagged":
+      doUntagged(args[1 .. ^1])
     of "find":
       doFind(args[1 .. ^1])
     else:

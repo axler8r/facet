@@ -47,6 +47,7 @@ locates a repository).
 | `facet scan [--no-ignore] [--ignore-file PATH]... [--verbose-ignore] [ROOT]` | Walk the filesystem and reconcile the catalogue with what's on disk.     |
 | `facet status [ROOT]`                                                        | Show the resolved root and count of tracked files.                       |
 | `facet list [--list-missing] [--all] [ROOT]`                                 | List PRESENT paths; `-m` selects MISSING, `-a` selects all.              |
+| `facet untagged [PATH]`                                                      | List scanned files under `PATH` that have no attribute values.           |
 | `facet get PATH [--json] [ROOT]`                                             | Show a file's state, size, modified time, and attributes.                |
 | `facet set PATH ATTRIBUTE VALUE [ROOT]`                                      | Set (and validate) an attribute value on a file.                         |
 | `facet unset PATH ATTRIBUTE [ROOT]`                                          | Remove an attribute value from a file.                                   |
@@ -70,6 +71,15 @@ ROOT before or after the flags; without ROOT, catalogue detection searches
 upward from the working directory. Output is sorted by path and reflects the
 stored state without checking the filesystem. No matches produce empty output
 with a successful exit status.
+
+`facet untagged` is read-only. It lists PRESENT catalogued files under `PATH`
+(default: the working directory) that have no value for any attribute, so run
+`facet scan` first: files added since the last scan are not in the catalogue and
+are not reported. `PATH` is a scope, not a root; the catalogue is found by
+searching upward from it, so running from a subdirectory reports only that
+subdirectory's files. `PATH` may also name a single file. Output is
+root-relative (the same form as `facet list`), sorted by path, excludes MISSING
+files, and is empty with a successful exit status when nothing matches.
 
 `facet ignore` requires `PATH` to be a currently tracked file. It appends a
 root-anchored, escaped literal-match rule for `PATH` to `<root>/.facetignore`

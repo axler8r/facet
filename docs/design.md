@@ -45,12 +45,16 @@ flowchart LR
 - **`facet.nim`**: parses `commandLineParams()`, dispatches to one handler per
   subcommand, and formats output (including colorized `--help` text). All
   `CatchableError`s raised deeper in the stack are caught here, printed as
-  `Error: <msg>`, and turned into exit code 1.
+  `Error: <msg>`, and turned into exit code 1. `doUntagged` resolves its
+  optional PATH to a root-relative scope (root found upward from PATH) and
+  prints `listUntaggedFiles`; it never scans or writes.
 - **`database.nim`**: owns the SQLite connection lifecycle, schema
-  creation/migration, and low-level CRUD for the `files` table. Also owns root
-  detection (`detectRoot`) and path normalization/containment checks
-  (`normalizeRelativePath`). The version-3 creation DDL and version-1 `files`
-  table rebuild live in `src/facet/sql/create-schema-v3.sql` and
+  creation/migration, and low-level CRUD for the `files` table, including the
+  read-only `listUntaggedFiles` (PRESENT rows with no `attribute_values`, within
+  a scope). Also owns root detection (`detectRoot`) and path
+  normalization/containment checks (`normalizeRelativePath`). The version-3
+  creation DDL and version-1 `files` table rebuild live in
+  `src/facet/sql/create-schema-v3.sql` and
   `src/facet/sql/rebuild-files-v1-to-v2.sql`; `staticRead` embeds them in the
   executable at compile time. Version checks, transactions, foreign-key
   validation, and smaller statements remain in Nim.

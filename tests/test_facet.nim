@@ -19,6 +19,33 @@ proc runFacet(args: varargs[string]): tuple[output: string, exitCode: int] =
   result.output = stdoutText.strip()
   result.exitCode = errCode
 
+proc runFacetFrom(
+    dir: string, args: varargs[string]
+): tuple[output: string, exitCode: int] =
+  let previous = getCurrentDir()
+  setCurrentDir(dir)
+  defer:
+    setCurrentDir(previous)
+  runFacet(args)
+
+proc untaggedFixture(base: string): string =
+  ## A fully tagged tree of four directories, then new files added but not
+  ## scanned.
+  result = base / "root"
+  let seeds = ["seed", "subdir_a/seed", "subdir_b/seed", "subdir_c/seed"]
+  for sub in ["subdir_a", "subdir_b", "subdir_c", "subdir_ab"]:
+    createDir(result / sub)
+  for seed in seeds:
+    writeFile(result / seed, seed)
+  require runFacet("scan", result).exitCode == 0
+  require runFacet("taxonomy", "add", "note", "string", result).exitCode == 0
+  for seed in seeds:
+    require runFacet("set", seed, "note", "tagged", result).exitCode == 0
+  for added in [
+    "file000", "subdir_a/fileA", "subdir_a/fileB", "subdir_c/fileC", "subdir_ab/other"
+  ]:
+    writeFile(result / added, added)
+
 proc runGit(
     isolatedHome: string, args: varargs[string]
 ): tuple[output: string, exitCode: int] =
@@ -1155,6 +1182,88 @@ walled/
     let findRes = runFacet("find", "rating == \"BLUE\" and weight >= 3", root)
     check findRes.exitCode == 0
     check "a.file" in findRes.output
+
+  test "untagged reports scanned files without values by scope":
+    let base = createTempDir("facet-untagged-", "")
+    defer:
+      removeDir(base)
+    let root = untaggedFixture(base)
+    let beforeScan = runFacetFrom(root, "untagged")
+    check beforeScan.exitCode == 0
+    check beforeScan.output == ""
+    require runFacet("scan", root).exitCode == 0
+    let everything = runFacetFrom(root, "untagged")
+    check everything.exitCode == 0
+    check everything.output ==
+      "file000\nsubdir_a/fileA\nsubdir_a/fileB\nsubdir_ab/other\nsubdir_c/fileC"
+    check runFacetFrom(root / "subdir_a", "untagged").output ==
+      "subdir_a/fileA\nsubdir_a/fileB"
+    let none = runFacetFrom(root / "subdir_b", "untagged")
+    check none.exitCode == 0
+    check none.output == ""
+
+  test "untagged accepts path spellings and file paths":
+    let base = createTempDir("facet-untagged-paths-", "")
+    defer:
+      removeDir(base)
+    let root = untaggedFixture(base)
+    require runFacet("scan", root).exitCode == 0
+    let expected = "subdir_a/fileA\nsubdir_a/fileB"
+    for spelling in [".", "../subdir_a", root / "subdir_a", root / "subdir_a" & "/"]:
+      check runFacetFrom(root / "subdir_a", "untagged", spelling).output == expected
+    check runFacetFrom(root / "subdir_b", "untagged", root / "subdir_a").output ==
+      expected
+    check runFacetFrom(root / "subdir_b", "untagged", "--", root / "subdir_a").output ==
+      expected
+    check runFacetFrom(root / "subdir_b", "untagged", root / "subdir_a" / "fileA").output ==
+      "subdir_a/fileA"
+    check runFacetFrom(root / "subdir_b", "untagged", root / "subdir_b").output == ""
+    check runFacetFrom(root / "subdir_b", "untagged", root / "nowhere").output == ""
+
+  test "untagged follows tagging unset and missing state without writing":
+    let base = createTempDir("facet-untagged-state-", "")
+    defer:
+      removeDir(base)
+    let root = untaggedFixture(base)
+    require runFacet("scan", root).exitCode == 0
+    let db = openCatalogue(root)
+    defer:
+      db.close()
+    let files = db.all("SELECT * FROM files ORDER BY id")
+    let values = db.all("SELECT * FROM attribute_values ORDER BY file_id")
+    let history = db.all("SELECT * FROM attribute_history ORDER BY id")
+    let before = runFacetFrom(root / "subdir_a", "untagged")
+    check before.output == "subdir_a/fileA\nsubdir_a/fileB"
+    check db.all("SELECT * FROM files ORDER BY id") == files
+    check db.all("SELECT * FROM attribute_values ORDER BY file_id") == values
+    check db.all("SELECT * FROM attribute_history ORDER BY id") == history
+    require runFacet("set", "subdir_a/fileA", "note", "x", root).exitCode == 0
+    check runFacetFrom(root / "subdir_a", "untagged").output == "subdir_a/fileB"
+    require runFacet("unset", "subdir_a/fileA", "note", root).exitCode == 0
+    check runFacetFrom(root / "subdir_a", "untagged").output == before.output
+    removeFile(root / "subdir_a" / "fileB")
+    require runFacet("scan", root).exitCode == 0
+    check runFacetFrom(root / "subdir_a", "untagged").output == "subdir_a/fileA"
+    for added in ["file000", "subdir_a/fileA", "subdir_ab/other", "subdir_c/fileC"]:
+      require runFacet("set", added, "note", "x", root).exitCode == 0
+    let done = runFacetFrom(root, "untagged")
+    check done.exitCode == 0
+    check done.output == ""
+
+  test "untagged rejects bad usage":
+    let base = createTempDir("facet-untagged-usage-", "")
+    defer:
+      removeDir(base)
+    let root = untaggedFixture(base)
+    require runFacet("scan", root).exitCode == 0
+    check runFacetFrom(root, "untagged", root, root).exitCode != 0
+    check runFacetFrom(root, "untagged", "--bogus").exitCode != 0
+    createSymlink(root / "subdir_a", root / "link")
+    check runFacetFrom(root, "untagged", root / "link").exitCode != 0
+    let bare = base / "bare"
+    createDir(bare)
+    check runFacetFrom(bare, "untagged").exitCode != 0
+    check "untagged [PATH]" in runFacet("--help").output
 
 suite "facet housekeeping":
   test "remove-missing aliases delete missing rows and preserve present metadata":

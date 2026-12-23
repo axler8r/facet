@@ -5,6 +5,7 @@ import ./facet/scanner
 import ./facet/taxonomy
 import ./facet/metadata
 import ./facet/query
+import ./facet/tags
 
 type HelpStyle = object
   enabled: bool
@@ -91,6 +92,10 @@ proc usage() =
     "List present paths; -m selects missing, -a selects all",
   )
   printCommandRow(s, "untagged [PATH]", "List scanned files with no attribute values")
+  printCommandRow(
+    s, "tags [--output table|csv|json] [--no-header] [PATH]",
+    "Show taxonomy values per file",
+  )
   printCommandRow(s, "get PATH [--json] [ROOT]", "Show file details and attributes")
   printCommandRow(s, "set PATH ATTRIBUTE VALUE [ROOT]", "Set attribute value")
   printCommandRow(s, "unset PATH ATTRIBUTE [ROOT]", "Remove attribute value")
@@ -382,6 +387,24 @@ proc doList(args: seq[string]) =
     if listAll or rec.state == wantedState:
       echo rec.path
 
+proc resolveScope(scopeArgument: string): tuple[root, scope: string] =
+  ## Resolves a scope PATH (default: the working directory) to the catalogue
+  ## root, found by searching upward, and a root-relative scope ("" = the root).
+  let target =
+    if scopeArgument.len > 0:
+      normalizedPath(absolutePath(scopeArgument))
+    else:
+      getCurrentDir()
+  if not (fileExists(target) or dirExists(target)):
+    raise newException(ValueError, "path does not exist: " & target)
+  let root = detectRoot(target)
+  let scope =
+    if target == root:
+      ""
+    else:
+      normalizeRelativePath(root, target)
+  (root, scope)
+
 proc doUntagged(args: seq[string]) =
   var scopeArgument = ""
   var havePath = false
@@ -396,24 +419,58 @@ proc doUntagged(args: seq[string]) =
         raise newException(ValueError, "untagged requires [PATH]")
       scopeArgument = argument
       havePath = true
-  let target =
-    if havePath:
-      normalizedPath(absolutePath(scopeArgument))
-    else:
-      getCurrentDir()
-  if not (fileExists(target) or dirExists(target)):
-    raise newException(ValueError, "path does not exist: " & target)
-  let root = detectRoot(target)
-  let scope =
-    if target == root:
-      ""
-    else:
-      normalizeRelativePath(root, target)
+  let (root, scope) = resolveScope(if havePath: scopeArgument else: "")
   let db = openCatalogue(root)
   defer:
     db.close()
   for path in listUntaggedFiles(db, scope):
     echo path
+
+proc doTags(args: seq[string]) =
+  var format = "table"
+  var header = true
+  var scopeArgument = ""
+  var havePath = false
+  var positionalOnly = false
+  var i = 0
+  while i < args.len:
+    let argument = args[i]
+    if not positionalOnly and argument == "--":
+      positionalOnly = true
+    elif not positionalOnly and argument == "--output":
+      if i + 1 >= args.len:
+        raise newException(ValueError, "--output requires a value")
+      inc i
+      format = args[i]
+      if format notin ["table", "csv", "json"]:
+        raise newException(
+          ValueError,
+          "unsupported output format: " & format & " (expected table, csv or json)",
+        )
+    elif not positionalOnly and argument == "--no-header":
+      header = false
+    else:
+      if not positionalOnly and argument.startsWith('-'):
+        raise newException(ValueError, "unsupported tags option: " & argument)
+      if havePath:
+        raise newException(ValueError, "tags requires [PATH]")
+      scopeArgument = argument
+      havePath = true
+    inc i
+  if format == "json" and not header:
+    raise newException(ValueError, "--no-header does not apply to json output")
+  let (root, scope) = resolveScope(if havePath: scopeArgument else: "")
+  let db = openCatalogue(root)
+  defer:
+    db.close()
+  let table = loadTags(db, scope)
+  case format
+  of "csv":
+    stdout.write renderCsv(table, header)
+  of "json":
+    stdout.write renderJson(table)
+  else:
+    stdout.write renderTable(table, header)
 
 proc doFind(args: seq[string]) =
   if args.len == 0:
@@ -470,6 +527,8 @@ proc main() =
       doList(args[1 .. ^1])
     of "untagged":
       doUntagged(args[1 .. ^1])
+    of "tags":
+      doTags(args[1 .. ^1])
     of "find":
       doFind(args[1 .. ^1])
     else:

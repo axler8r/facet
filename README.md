@@ -35,6 +35,8 @@ facet scan --ignore-file /path/to/extra.ignore --verbose-ignore /path/to/root
 facet list /path/to/root
 facet list --list-missing /path/to/root
 facet untagged /path/to/root/subdir
+facet tags /path/to/root/subdir
+facet tags --output csv --no-header /path/to/root
 facet taxonomy add note string /path/to/root
 facet set a.file note 'hello world' /path/to/root
 facet get a.file --json /path/to/root
@@ -63,6 +65,20 @@ scope, not a root (a PATH that does not exist is an error); the catalogue root
 is found by searching upward from it. Paths are root-relative and sorted like
 `facet list`, MISSING files are excluded, and no matches produce empty output
 with a successful exit status.
+
+`facet tags [--output table|csv|json] [--no-header] [PATH]` is read-only. It
+prints one row per PRESENT catalogued file under PATH (default: the working
+directory): the file name, then one column per taxonomy attribute in
+alphabetical order, with an empty cell where a file has no value. Scope, root
+detection, sorting, and the need to run `facet scan` first are the same as for
+`facet untagged`. The default `table` format right-aligns integer and real
+columns and elides attribute values longer than 23 characters to their first 20
+plus `...`; file names are never elided, and a line break or tab inside a value
+shows as a space. `csv` uses RFC 4180 quoting and `json` writes an array of
+objects with typed values and `null` for a missing value; neither elides.
+`--no-header` omits the header row from `table` and `csv` and is an error with
+`json`. `--output json` also fails if an attribute is named `file`, which would
+collide with the file key.
 
 Only `init` and `scan` create catalogues. Other commands require an existing
 catalogue. `get`, `history`, and `unset` never register files; `set` can

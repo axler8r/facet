@@ -48,6 +48,7 @@ locates a repository).
 | `facet status [ROOT]`                                                        | Show the resolved root and count of tracked files.                       |
 | `facet list [--list-missing] [--all] [ROOT]`                                 | List PRESENT paths; `-m` selects MISSING, `-a` selects all.              |
 | `facet untagged [PATH]`                                                      | List scanned files under `PATH` that have no attribute values.           |
+| `facet tags [--output table\|csv\|json] [--no-header] [PATH]`                | Show taxonomy values per file as a table, CSV, or JSON.                  |
 | `facet get PATH [--json] [ROOT]`                                             | Show a file's state, size, modified time, and attributes.                |
 | `facet set PATH ATTRIBUTE VALUE [ROOT]`                                      | Set (and validate) an attribute value on a file.                         |
 | `facet unset PATH ATTRIBUTE [ROOT]`                                          | Remove an attribute value from a file.                                   |
@@ -81,6 +82,20 @@ subdirectory's files. `PATH` may also name a single file; a `PATH` that does not
 exist is an error, so a typo is never mistaken for "nothing to tag". Output is
 root-relative (the same form as `facet list`), sorted by path, excludes MISSING
 files, and is empty with a successful exit status when nothing matches.
+
+`facet tags [--output table|csv|json] [--no-header] [PATH]` is read-only. It
+prints one row per PRESENT catalogued file under `PATH` (default: the working
+directory): the file name, then one column per taxonomy attribute in
+alphabetical order, with an empty cell where a file has no value. Scope, root
+detection, sorting, and the need to run `facet scan` first are the same as for
+`facet untagged`. The default `table` format right-aligns integer and real
+columns and elides attribute values longer than 23 characters to their first 20
+plus `...`; file names are never elided, and a line break or tab inside a value
+shows as a space. `csv` uses RFC 4180 quoting and `json` writes an array of
+objects with typed values and `null` for a missing value; neither elides.
+`--no-header` omits the header row from `table` and `csv` and is an error with
+`json`. `--output json` also fails if an attribute is named `file`, which would
+collide with the file key.
 
 `facet ignore` requires `PATH` to be a currently tracked file. It appends a
 root-anchored, escaped literal-match rule for `PATH` to `<root>/.facetignore`

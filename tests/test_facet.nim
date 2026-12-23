@@ -1,9 +1,8 @@
 import
-  std/
-    [
-      algorithm, json, options, os, osproc, posix, sequtils, strtabs, strutils, tables,
-      tempfiles, unittest,
-    ]
+  std/[
+    algorithm, json, options, os, osproc, posix, sequtils, strtabs, strutils, tables,
+    tempfiles, unittest,
+  ]
 import nim_sqlite
 import ../src/facet/database
 import ../src/facet/taxonomy
@@ -1781,7 +1780,12 @@ suite "facet values":
 
 suite "facet tags":
   proc cellTexts(row: TagRow): seq[string] =
-    row.cells.mapIt(if it.isSome: canonicalText(it.get) else: "<none>")
+    row.cells.mapIt(
+      if it.isSome:
+        canonicalText(it.get)
+      else:
+        "<none>"
+    )
 
   test "loadTags returns present files with alphabetical columns":
     let base = createTempDir("facet-tags-", "")
@@ -1840,18 +1844,17 @@ suite "facet tags":
   test "renderTable aligns, pads and elides":
     let t = TagTable(
       columns: @[col("count", akInteger), col("flag", akBoolean), col("note", akString)],
-      rows:
-        @[
-          rowOf(
-            "a.txt", cell(akInteger, "7"), cell(akBoolean, "true"), cell(akString, "hi")
-          ),
-          rowOf(
-            "long/name/kept/in/full.txt",
-            cell(akInteger, "12345"),
-            none1,
-            cell(akString, "abcdefghijklmnopqrstuvwxyz"),
-          ),
-        ],
+      rows: @[
+        rowOf(
+          "a.txt", cell(akInteger, "7"), cell(akBoolean, "true"), cell(akString, "hi")
+        ),
+        rowOf(
+          "long/name/kept/in/full.txt",
+          cell(akInteger, "12345"),
+          none1,
+          cell(akString, "abcdefghijklmnopqrstuvwxyz"),
+        ),
+      ],
     )
     check renderTable(t, true) ==
       "file" & spaces(24) & "count  flag  note\n" & "a.txt" & spaces(23) &
@@ -1868,12 +1871,11 @@ suite "facet tags":
   test "renderTable elision boundary":
     let t = TagTable(
       columns: @[col("s", akString)],
-      rows:
-        @[
-          rowOf("a", cell(akString, repeat('x', 23))),
-          rowOf("b", cell(akString, repeat('x', 24))),
-          rowOf("c", cell(akString, repeat("é", 24))),
-        ],
+      rows: @[
+        rowOf("a", cell(akString, repeat('x', 23))),
+        rowOf("b", cell(akString, repeat('x', 24))),
+        rowOf("c", cell(akString, repeat("é", 24))),
+      ],
     )
     check renderTable(t, false) ==
       "a  " & repeat('x', 23) & "\n" & "b  " & repeat('x', 20) & "...\n" & "c  " &
@@ -1902,26 +1904,23 @@ suite "facet tags":
     let t = TagTable(
       columns: @[col("count", akInteger)],
       rows:
-        @[
-          rowOf("é.txt", cell(akInteger, "1")), rowOf("abc.txt", cell(akInteger, "2"))
-        ],
+        @[rowOf("é.txt", cell(akInteger, "1")), rowOf("abc.txt", cell(akInteger, "2"))],
     )
     check renderTable(t, false) == "é.txt" & spaces(4) & "1\n" & "abc.txt  2\n"
 
   test "renderCsv writes full values with RFC 4180 quoting":
     let t = TagTable(
       columns: @[col("count", akInteger), col("flag", akBoolean), col("note", akString)],
-      rows:
-        @[
-          rowOf(
-            "a.txt",
-            cell(akInteger, "7"),
-            cell(akBoolean, "true"),
-            cell(akString, "say \"hi\", ok"),
-          ),
-          rowOf("x,y.txt", none1, none1, cell(akString, "line1\nline2")),
-          rowOf("z.txt", none1, none1, cell(akString, "abcdefghijklmnopqrstuvwxyz")),
-        ],
+      rows: @[
+        rowOf(
+          "a.txt",
+          cell(akInteger, "7"),
+          cell(akBoolean, "true"),
+          cell(akString, "say \"hi\", ok"),
+        ),
+        rowOf("x,y.txt", none1, none1, cell(akString, "line1\nline2")),
+        rowOf("z.txt", none1, none1, cell(akString, "abcdefghijklmnopqrstuvwxyz")),
+      ],
     )
     check renderCsv(t, true) ==
       "file,count,flag,note\n" & "a.txt,7,true,\"say \"\"hi\"\", ok\"\n" &
@@ -1937,24 +1936,22 @@ suite "facet tags":
 
   test "renderJson emits typed values and null":
     let t = TagTable(
-      columns:
-        @[
-          col("count", akInteger),
-          col("flag", akBoolean),
-          col("note", akString),
-          col("ratio", akReal),
-        ],
-      rows:
-        @[
-          rowOf(
-            "a.txt",
-            cell(akInteger, "7"),
-            cell(akBoolean, "true"),
-            cell(akString, "hi"),
-            cell(akReal, "2.5"),
-          ),
-          rowOf("b.txt", none1, none1, none1, none1),
-        ],
+      columns: @[
+        col("count", akInteger),
+        col("flag", akBoolean),
+        col("note", akString),
+        col("ratio", akReal),
+      ],
+      rows: @[
+        rowOf(
+          "a.txt",
+          cell(akInteger, "7"),
+          cell(akBoolean, "true"),
+          cell(akString, "hi"),
+          cell(akReal, "2.5"),
+        ),
+        rowOf("b.txt", none1, none1, none1, none1),
+      ],
     )
     check renderJson(t) ==
       "[{\"file\":\"a.txt\",\"count\":7,\"flag\":true,\"note\":\"hi\",\"ratio\":2.5}," &
@@ -1963,13 +1960,12 @@ suite "facet tags":
   test "renderJson keeps empty strings, escapes newlines and never elides":
     let t = TagTable(
       columns: @[col("note", akString)],
-      rows:
-        @[
-          rowOf("a", cell(akString, "")),
-          rowOf("b", cell(akString, "x\ny")),
-          rowOf("c", cell(akString, "abcdefghijklmnopqrstuvwxyz")),
-          rowOf("d", none1),
-        ],
+      rows: @[
+        rowOf("a", cell(akString, "")),
+        rowOf("b", cell(akString, "x\ny")),
+        rowOf("c", cell(akString, "abcdefghijklmnopqrstuvwxyz")),
+        rowOf("d", none1),
+      ],
     )
     check renderJson(t) ==
       "[{\"file\":\"a\",\"note\":\"\"},{\"file\":\"b\",\"note\":\"x\\ny\"}," &
@@ -1986,3 +1982,129 @@ suite "facet tags":
       discard renderJson(t)
     check renderTable(t, true) == "file  file\na\n"
     check renderCsv(t, true) == "file,file\na,\n"
+
+  const fullTable =
+    "file" & "       " & "done  note   weight\n" & "a.txt" & "            " & "hello" &
+    "       " & "7\n" & "b.txt\n" & "sub/c.txt  true"
+  const fullCsv = "file,done,note,weight\na.txt,,hello,7\nb.txt,,,\nsub/c.txt,true,,"
+
+  test "tags prints a table by default":
+    let base = createTempDir("facet-tags-cli-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    let plain = runFacetFrom(root, "tags")
+    check plain.exitCode == 0
+    check plain.output == fullTable
+    check runFacetFrom(root, "tags", "--output", "table").output == fullTable
+
+  test "tags --output csv and json":
+    let base = createTempDir("facet-tags-cli-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    check runFacetFrom(root, "tags", "--output", "csv").output == fullCsv
+    check runFacetFrom(root, "tags", "--output", "json").output ==
+      "[{\"file\":\"a.txt\",\"done\":null,\"note\":\"hello\",\"weight\":7}," &
+      "{\"file\":\"b.txt\",\"done\":null,\"note\":null,\"weight\":null}," &
+      "{\"file\":\"sub/c.txt\",\"done\":true,\"note\":null,\"weight\":null}]"
+
+  test "tags --no-header":
+    let base = createTempDir("facet-tags-cli-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    check runFacetFrom(root, "tags", "--no-header", "--output", "csv").output ==
+      "a.txt,,hello,7\nb.txt,,,\nsub/c.txt,true,,"
+    check runFacetFrom(root, "tags", "--no-header").output ==
+      "a.txt" & spaces(12) & "hello  7\nb.txt\nsub/c.txt  true"
+
+  test "tags scopes by PATH":
+    let base = createTempDir("facet-tags-cli-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    let scoped = "file" & spaces(7) & "done  note  weight\nsub/c.txt  true"
+    check runFacetFrom(root / "sub", "tags").output == scoped
+    check runFacetFrom(root, "tags", "sub").output == scoped
+    check runFacetFrom(root, "tags", "--", "sub").output == scoped
+    check runFacetFrom(root, "tags", root / "sub" / "c.txt").output == scoped
+    let typo = runFacetFrom(root, "tags", "nowhere")
+    check typo.exitCode != 0
+    check "path does not exist" in typo.output
+
+  test "tags rejects bad usage":
+    let base = createTempDir("facet-tags-cli-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    for (arguments, message) in [
+      (@["--output", "xml"], "unsupported output format: xml"),
+      (@["--output"], "--output requires a value"),
+      (
+        @["--no-header", "--output", "json"],
+        "--no-header does not apply to json output",
+      ),
+      (@["-x"], "unsupported tags option: -x"),
+      (@["sub", "sub"], "tags requires [PATH]"),
+    ]:
+      let result = runFacetFrom(root, @["tags"] & arguments)
+      check result.exitCode != 0
+      check message in result.output
+
+  test "tags without taxonomy":
+    let base = createTempDir("facet-tags-bare-cli-", "")
+    defer:
+      removeDir(base)
+    let root = base / "root"
+    createDir(root)
+    writeFile(root / "x.txt", "x")
+    require runFacet("scan", root).exitCode == 0
+    check runFacetFrom(root, "tags").output == "file\nx.txt"
+    check runFacetFrom(root, "tags", "--output", "csv").output == "file\nx.txt"
+    check runFacetFrom(root, "tags", "--output", "json").output ==
+      "[{\"file\":\"x.txt\"}]"
+
+  test "tags with an attribute named file":
+    let base = createTempDir("facet-tags-file-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    require runFacet("taxonomy", "add", "file", "string", root).exitCode == 0
+    require runFacet("set", "a.txt", "file", "v", root).exitCode == 0
+    check runFacetFrom(root, "tags", "--output", "csv").output.splitLines()[0] ==
+      "file,done,file,note,weight"
+    check runFacetFrom(root, "tags").exitCode == 0
+    let json = runFacetFrom(root, "tags", "--output", "json")
+    check json.exitCode != 0
+    check "file" in json.output
+
+  test "tags is read-only and follows changes":
+    let base = createTempDir("facet-tags-state-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    let db = openCatalogue(root)
+    defer:
+      db.close()
+    let files = db.all("SELECT * FROM files ORDER BY id")
+    let values = db.all("SELECT * FROM attribute_values ORDER BY file_id")
+    let history = db.all("SELECT * FROM attribute_history ORDER BY id")
+    check runFacetFrom(root, "tags").exitCode == 0
+    check db.all("SELECT * FROM files ORDER BY id") == files
+    check db.all("SELECT * FROM attribute_values ORDER BY file_id") == values
+    check db.all("SELECT * FROM attribute_history ORDER BY id") == history
+    require runFacet("set", "b.txt", "note", "z", root).exitCode == 0
+    check "b.txt,,z," in runFacetFrom(root, "tags", "--output", "csv").output
+    require runFacet("unset", "b.txt", "note", root).exitCode == 0
+    check runFacetFrom(root, "tags", "--output", "csv").output == fullCsv
+
+  test "tags value with a newline":
+    let base = createTempDir("facet-tags-newline-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    require runFacet("set", "b.txt", "note", "a\nb", root).exitCode == 0
+    check ("b.txt" & spaces(12) & "a b") in
+      runFacetFrom(root, "tags").output.splitLines()
+    check "b.txt,,\"a\nb\"," in runFacetFrom(root, "tags", "--output", "csv").output

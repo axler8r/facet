@@ -22,7 +22,9 @@ proc loadTags*(db: DbConn, scope: string): TagTable =
   ## with one cell per taxonomy attribute; attributes are sorted by name.
   var columnIndex = initTable[int, int]()
   db.transaction:
-    for row in db.iterate("SELECT id, name, type FROM attribute_definitions ORDER BY name"):
+    for row in db.iterate(
+      "SELECT id, name, type FROM attribute_definitions ORDER BY name"
+    ):
       columnIndex[row[0].fromDb(int)] = result.columns.len
       result.columns.add TagColumn(
         name: row[1].fromDb(string), kind: parseAttributeKind(row[2].fromDb(string))

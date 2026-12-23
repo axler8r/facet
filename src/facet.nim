@@ -401,6 +401,8 @@ proc doUntagged(args: seq[string]) =
       normalizedPath(absolutePath(scopeArgument))
     else:
       getCurrentDir()
+  if not (fileExists(target) or dirExists(target)):
+    raise newException(ValueError, "path does not exist: " & target)
   let root = detectRoot(target)
   let scope =
     if target == root:

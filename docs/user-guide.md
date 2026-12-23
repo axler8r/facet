@@ -77,7 +77,8 @@ with a successful exit status.
 `facet scan` first: files added since the last scan are not in the catalogue and
 are not reported. `PATH` is a scope, not a root; the catalogue is found by
 searching upward from it, so running from a subdirectory reports only that
-subdirectory's files. `PATH` may also name a single file. Output is
+subdirectory's files. `PATH` may also name a single file; a `PATH` that does not
+exist is an error, so a typo is never mistaken for "nothing to tag". Output is
 root-relative (the same form as `facet list`), sorted by path, excludes MISSING
 files, and is empty with a successful exit status when nothing matches.
 

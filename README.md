@@ -59,9 +59,10 @@ and reflect stored catalogue state, not a fresh filesystem check.
 `facet untagged [PATH]` is read-only: it lists PRESENT catalogued files under
 PATH (default: the working directory) that have no attribute value, so run
 `facet scan` first or files added since the last scan are not seen. PATH is a
-scope, not a root; the catalogue root is found by searching upward from it.
-Paths are root-relative and sorted like `facet list`, MISSING files are
-excluded, and no matches produce empty output with a successful exit status.
+scope, not a root (a PATH that does not exist is an error); the catalogue root
+is found by searching upward from it. Paths are root-relative and sorted like
+`facet list`, MISSING files are excluded, and no matches produce empty output
+with a successful exit status.
 
 Only `init` and `scan` create catalogues. Other commands require an existing
 catalogue. `get`, `history`, and `unset` never register files; `set` can

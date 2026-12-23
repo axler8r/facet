@@ -1218,7 +1218,9 @@ walled/
     check runFacetFrom(root / "subdir_b", "untagged", root / "subdir_a" / "fileA").output ==
       "subdir_a/fileA"
     check runFacetFrom(root / "subdir_b", "untagged", root / "subdir_b").output == ""
-    check runFacetFrom(root / "subdir_b", "untagged", root / "nowhere").output == ""
+    let typo = runFacetFrom(root / "subdir_b", "untagged", root / "nowhere")
+    check typo.exitCode != 0
+    check "path does not exist" in typo.output
 
   test "untagged follows tagging unset and missing state without writing":
     let base = createTempDir("facet-untagged-state-", "")

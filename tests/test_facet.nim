@@ -1,6 +1,9 @@
 import
   std/
-    [algorithm, json, os, osproc, posix, strtabs, strutils, tables, tempfiles, unittest]
+    [
+      algorithm, json, options, os, osproc, posix, sequtils, strtabs, strutils, tables,
+      tempfiles, unittest,
+    ]
 import nim_sqlite
 import ../src/facet/database
 import ../src/facet/taxonomy
@@ -8,6 +11,7 @@ import ../src/facet/ignore
 import ../src/facet/scanner
 import ../src/facet/metadata
 import ../src/facet/query
+import ../src/facet/tags
 
 let facetExe = getAppDir() / "facet"
 
@@ -45,6 +49,28 @@ proc untaggedFixture(base: string): string =
     "file000", "subdir_a/fileA", "subdir_a/fileB", "subdir_c/fileC", "subdir_ab/other"
   ]:
     writeFile(result / added, added)
+
+proc tagsFixture(base: string): string =
+  ## a.txt (weight 7, note hello), b.txt (untagged), sub/c.txt (done true) and
+  ## sub/gone.txt (tagged, then removed and rescanned so it is MISSING).
+  result = base / "root"
+  createDir(result / "sub")
+  for name in ["a.txt", "b.txt", "sub/c.txt", "sub/gone.txt"]:
+    writeFile(result / name, name)
+  require runFacet("scan", result).exitCode == 0
+  for definition in [["weight", "integer"], ["note", "string"], ["done", "boolean"]]:
+    require runFacet("taxonomy", "add", definition[0], definition[1], result).exitCode ==
+      0
+  for assignment in [
+    ["a.txt", "weight", "7"],
+    ["a.txt", "note", "hello"],
+    ["sub/c.txt", "done", "true"],
+    ["sub/gone.txt", "note", "x"],
+  ]:
+    require runFacet("set", assignment[0], assignment[1], assignment[2], result).exitCode ==
+      0
+  removeFile(result / "sub" / "gone.txt")
+  require runFacet("scan", result).exitCode == 0
 
 proc runGit(
     isolatedHome: string, args: varargs[string]
@@ -1752,3 +1778,42 @@ suite "facet values":
       let definition = AttributeDef(name: "sample", kind: parseAttributeKind(sample[0]))
       let value = parseAttributeValue(definition, sample[1])
       check canonicalText(value) == sample[2]
+
+suite "facet tags":
+  proc cellTexts(row: TagRow): seq[string] =
+    row.cells.mapIt(if it.isSome: canonicalText(it.get) else: "<none>")
+
+  test "loadTags returns present files with alphabetical columns":
+    let base = createTempDir("facet-tags-", "")
+    defer:
+      removeDir(base)
+    let root = tagsFixture(base)
+    let db = openCatalogue(root)
+    defer:
+      db.close()
+    let all = loadTags(db, "")
+    check all.columns.mapIt(it.name) == @["done", "note", "weight"]
+    check all.columns.mapIt(it.kind) == @[akBoolean, akString, akInteger]
+    check all.rows.mapIt(it.path) == @["a.txt", "b.txt", "sub/c.txt"]
+    check cellTexts(all.rows[0]) == @["<none>", "hello", "7"]
+    check all.rows[1].cells.allIt(it.isNone)
+    check cellTexts(all.rows[2]) == @["true", "<none>", "<none>"]
+    check loadTags(db, "sub").rows.mapIt(it.path) == @["sub/c.txt"]
+    check loadTags(db, "sub").columns.len == 3
+    check loadTags(db, "nowhere").rows.len == 0
+
+  test "loadTags on a catalogue without taxonomy has no columns":
+    let base = createTempDir("facet-tags-bare-", "")
+    defer:
+      removeDir(base)
+    let root = base / "root"
+    createDir(root)
+    writeFile(root / "x.txt", "x")
+    require runFacet("scan", root).exitCode == 0
+    let db = openCatalogue(root)
+    defer:
+      db.close()
+    let table = loadTags(db, "")
+    check table.columns.len == 0
+    check table.rows.mapIt(it.path) == @["x.txt"]
+    check table.rows[0].cells.len == 0

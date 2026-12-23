@@ -178,15 +178,18 @@ proc listFiles*(db: DbConn): seq[FileRecord] =
   for row in rows:
     result.add decodeFileRecord(row)
 
+# Four `?` parameters, all bound to the same scope: a root-relative path without
+# a trailing slash (`""` = everything); it matches itself or paths below
+# `scope/`. `substr` rather than `LIKE` keeps `_` and `%` literal.
+const scopePredicateSql* =
+  "(? = '' OR path = ? OR substr(path, 1, length(?) + 1) = ? || '/')"
+
 proc listUntaggedFiles*(db: DbConn, scope: string): seq[string] =
-  ## PRESENT paths with no attribute value, sorted. `scope` is a root-relative
-  ## path without a trailing slash (`""` = everything); it matches itself or
-  ## paths below `scope/`. `substr` rather than `LIKE` keeps `_` and `%` literal.
+  ## PRESENT paths with no attribute value, sorted; see `scopePredicateSql`.
   let rows = db.all(
     "SELECT path FROM files WHERE state = 'PRESENT' " &
       "AND NOT EXISTS (SELECT 1 FROM attribute_values WHERE file_id = files.id) " &
-      "AND (? = '' OR path = ? OR substr(path, 1, length(?) + 1) = ? || '/') " &
-      "ORDER BY path",
+      "AND " & scopePredicateSql & " ORDER BY path",
     scope,
     scope,
     scope,

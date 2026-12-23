@@ -1357,6 +1357,39 @@ suite "facet database":
 
     check queryFileByPath(db, "absent.file").isNone
 
+  test "untagged listing honours state values and scope":
+    let root = createTempDir("facet-untagged-db-", "")
+    defer:
+      removeDir(root)
+    let db = initDatabase(root)
+    defer:
+      db.close()
+    let now = utcNowNs()
+    var inode = 100'u64
+    proc addFile(path: string): int =
+      inc inode
+      insertFileRecord(db, path, 11, inode, 1, 1, now, now)
+
+    discard addFile("top.file")
+    discard addFile("subdir_a/x")
+    let tagged = addFile("subdir_a/y")
+    discard addFile("subdir_ab/z")
+    discard addFile("a_b/p")
+    discard addFile("axb/q")
+    markMissing(db, addFile("subdir_a/gone"))
+    db.execScript(
+      "INSERT INTO attribute_definitions(id, name, type) VALUES(1, 'note', 'string');" &
+        "INSERT INTO attribute_values(file_id, attribute_id, value_text) VALUES(" &
+        $tagged & ", 1, 'hello');"
+    )
+
+    check listUntaggedFiles(db, "") ==
+      @["a_b/p", "axb/q", "subdir_a/x", "subdir_ab/z", "top.file"]
+    check listUntaggedFiles(db, "subdir_a") == @["subdir_a/x"]
+    check listUntaggedFiles(db, "a_b") == @["a_b/p"]
+    check listUntaggedFiles(db, "subdir_a/x") == @["subdir_a/x"]
+    check listUntaggedFiles(db, "nothing").len == 0
+
   test "distinct device/inode pairs form distinct identity keys":
     var lookup = initTable[FileIdentity, string]()
     lookup[(device: 1'u64, inode: 2'u64)] = "a"

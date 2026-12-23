@@ -178,6 +178,23 @@ proc listFiles*(db: DbConn): seq[FileRecord] =
   for row in rows:
     result.add decodeFileRecord(row)
 
+proc listUntaggedFiles*(db: DbConn, scope: string): seq[string] =
+  ## PRESENT paths with no attribute value, sorted. `scope` is a root-relative
+  ## path without a trailing slash (`""` = everything); it matches itself or
+  ## paths below `scope/`. `substr` rather than `LIKE` keeps `_` and `%` literal.
+  let rows = db.all(
+    "SELECT path FROM files WHERE state = 'PRESENT' " &
+      "AND NOT EXISTS (SELECT 1 FROM attribute_values WHERE file_id = files.id) " &
+      "AND (? = '' OR path = ? OR substr(path, 1, length(?) + 1) = ? || '/') " &
+      "ORDER BY path",
+    scope,
+    scope,
+    scope,
+    scope,
+  )
+  for row in rows:
+    result.add row[0].fromDb(string)
+
 proc fileCount*(db: DbConn): int =
   result = db.value("SELECT COUNT(*) FROM files").get.fromDb(int)
 

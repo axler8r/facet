@@ -1,4 +1,4 @@
-import std/[options, strutils, tables, unicode]
+import std/[json, options, sequtils, strutils, tables, unicode]
 import nim_sqlite
 import ./database
 import ./metadata
@@ -107,3 +107,61 @@ proc renderTable*(table: TagTable, header: bool): string =
       else:
         rendered.add text & padding
     result.add rendered.strip(leading = false) & "\n"
+
+func csvField(text: string): string =
+  if text.anyIt(it in {',', '"', '\r', '\n'}):
+    "\"" & text.replace("\"", "\"\"") & "\""
+  else:
+    text
+
+proc renderCsv*(table: TagTable, header: bool): string =
+  ## RFC 4180 CSV with full values: one line per file, `\n` terminated, an
+  ## empty field for a missing value. No lines gives "".
+  if header:
+    var names = @["file"]
+    for column in table.columns:
+      names.add column.name
+    result.add names.map(csvField).join(",") & "\n"
+  for row in table.rows:
+    var fields = @[row.path]
+    for cell in row.cells:
+      fields.add(
+        if cell.isSome:
+          canonicalText(cell.get)
+        else:
+          ""
+      )
+    result.add fields.map(csvField).join(",") & "\n"
+
+proc jsonValue(value: AttributeValue): JsonNode =
+  case value.kind
+  of akString, akEnum:
+    %value.text
+  of akInteger:
+    %value.integer
+  of akReal:
+    %value.real
+  of akBoolean:
+    %value.boolean
+
+proc renderJson*(table: TagTable): string =
+  ## A JSON array with one object per file: `file`, then each attribute in
+  ## column order, typed, with `null` for a missing value. Raises ValueError if
+  ## an attribute is named `file`, whose key would collide with the path.
+  for column in table.columns:
+    if column.name == "file":
+      raise newException(
+        ValueError, "attribute name collides with the file column in JSON: file"
+      )
+  var rows = newJArray()
+  for row in table.rows:
+    var item = newJObject()
+    item["file"] = %row.path
+    for i, column in table.columns:
+      item[column.name] =
+        if row.cells[i].isSome:
+          jsonValue(row.cells[i].get)
+        else:
+          newJNull()
+    rows.add item
+  $rows & "\n"

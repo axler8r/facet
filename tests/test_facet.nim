@@ -1907,3 +1907,82 @@ suite "facet tags":
         ],
     )
     check renderTable(t, false) == "é.txt" & spaces(4) & "1\n" & "abc.txt  2\n"
+
+  test "renderCsv writes full values with RFC 4180 quoting":
+    let t = TagTable(
+      columns: @[col("count", akInteger), col("flag", akBoolean), col("note", akString)],
+      rows:
+        @[
+          rowOf(
+            "a.txt",
+            cell(akInteger, "7"),
+            cell(akBoolean, "true"),
+            cell(akString, "say \"hi\", ok"),
+          ),
+          rowOf("x,y.txt", none1, none1, cell(akString, "line1\nline2")),
+          rowOf("z.txt", none1, none1, cell(akString, "abcdefghijklmnopqrstuvwxyz")),
+        ],
+    )
+    check renderCsv(t, true) ==
+      "file,count,flag,note\n" & "a.txt,7,true,\"say \"\"hi\"\", ok\"\n" &
+      "\"x,y.txt\",,,\"line1\nline2\"\n" & "z.txt,,,abcdefghijklmnopqrstuvwxyz\n"
+
+  test "renderCsv --no-header drops only the header":
+    let t = TagTable(
+      columns: @[col("count", akInteger)], rows: @[rowOf("a.txt", cell(akInteger, "7"))]
+    )
+    check renderCsv(t, true) == "file,count\na.txt,7\n"
+    check renderCsv(t, false) == "a.txt,7\n"
+    check renderCsv(TagTable(columns: t.columns), false) == ""
+
+  test "renderJson emits typed values and null":
+    let t = TagTable(
+      columns:
+        @[
+          col("count", akInteger),
+          col("flag", akBoolean),
+          col("note", akString),
+          col("ratio", akReal),
+        ],
+      rows:
+        @[
+          rowOf(
+            "a.txt",
+            cell(akInteger, "7"),
+            cell(akBoolean, "true"),
+            cell(akString, "hi"),
+            cell(akReal, "2.5"),
+          ),
+          rowOf("b.txt", none1, none1, none1, none1),
+        ],
+    )
+    check renderJson(t) ==
+      "[{\"file\":\"a.txt\",\"count\":7,\"flag\":true,\"note\":\"hi\",\"ratio\":2.5}," &
+      "{\"file\":\"b.txt\",\"count\":null,\"flag\":null,\"note\":null,\"ratio\":null}]\n"
+
+  test "renderJson keeps empty strings, escapes newlines and never elides":
+    let t = TagTable(
+      columns: @[col("note", akString)],
+      rows:
+        @[
+          rowOf("a", cell(akString, "")),
+          rowOf("b", cell(akString, "x\ny")),
+          rowOf("c", cell(akString, "abcdefghijklmnopqrstuvwxyz")),
+          rowOf("d", none1),
+        ],
+    )
+    check renderJson(t) ==
+      "[{\"file\":\"a\",\"note\":\"\"},{\"file\":\"b\",\"note\":\"x\\ny\"}," &
+      "{\"file\":\"c\",\"note\":\"abcdefghijklmnopqrstuvwxyz\"}," &
+      "{\"file\":\"d\",\"note\":null}]\n"
+
+  test "renderJson with no rows or no columns":
+    check renderJson(TagTable(columns: @[col("count", akInteger)])) == "[]\n"
+    check renderJson(TagTable(rows: @[rowOf("a.txt")])) == "[{\"file\":\"a.txt\"}]\n"
+
+  test "renderJson rejects an attribute named file":
+    let t = TagTable(columns: @[col("file", akString)], rows: @[rowOf("a", none1)])
+    expect ValueError:
+      discard renderJson(t)
+    check renderTable(t, true) == "file  file\na\n"
+    check renderCsv(t, true) == "file,file\na,\n"

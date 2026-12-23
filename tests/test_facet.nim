@@ -1817,3 +1817,93 @@ suite "facet tags":
     check table.columns.len == 0
     check table.rows.mapIt(it.path) == @["x.txt"]
     check table.rows[0].cells.len == 0
+
+  proc cell(kind: AttributeKind, text: string): Option[AttributeValue] =
+    case kind
+    of akString, akEnum:
+      some(AttributeValue(kind: kind, text: text))
+    of akInteger:
+      some(AttributeValue(kind: akInteger, integer: parseBiggestInt(text)))
+    of akReal:
+      some(AttributeValue(kind: akReal, real: parseFloat(text)))
+    of akBoolean:
+      some(AttributeValue(kind: akBoolean, boolean: text == "true"))
+
+  proc rowOf(path: string, cells: varargs[Option[AttributeValue]]): TagRow =
+    TagRow(path: path, cells: @cells)
+
+  proc col(name: string, kind: AttributeKind): TagColumn =
+    TagColumn(name: name, kind: kind)
+
+  let none1 = none(AttributeValue)
+
+  test "renderTable aligns, pads and elides":
+    let t = TagTable(
+      columns: @[col("count", akInteger), col("flag", akBoolean), col("note", akString)],
+      rows:
+        @[
+          rowOf(
+            "a.txt", cell(akInteger, "7"), cell(akBoolean, "true"), cell(akString, "hi")
+          ),
+          rowOf(
+            "long/name/kept/in/full.txt",
+            cell(akInteger, "12345"),
+            none1,
+            cell(akString, "abcdefghijklmnopqrstuvwxyz"),
+          ),
+        ],
+    )
+    check renderTable(t, true) ==
+      "file" & spaces(24) & "count  flag  note\n" & "a.txt" & spaces(23) &
+      "    7  true  hi\n" & "long/name/kept/in/full.txt" & "  12345" & spaces(8) &
+      "abcdefghijklmnopqrst...\n"
+
+  test "renderTable header=false sizes columns from rows only":
+    let t = TagTable(
+      columns: @[col("count", akInteger)], rows: @[rowOf("a.txt", cell(akInteger, "7"))]
+    )
+    check renderTable(t, true) == "file   count\na.txt      7\n"
+    check renderTable(t, false) == "a.txt  7\n"
+
+  test "renderTable elision boundary":
+    let t = TagTable(
+      columns: @[col("s", akString)],
+      rows:
+        @[
+          rowOf("a", cell(akString, repeat('x', 23))),
+          rowOf("b", cell(akString, repeat('x', 24))),
+          rowOf("c", cell(akString, repeat("é", 24))),
+        ],
+    )
+    check renderTable(t, false) ==
+      "a  " & repeat('x', 23) & "\n" & "b  " & repeat('x', 20) & "...\n" & "c  " &
+      repeat("é", 20) & "...\n"
+    let long = TagTable(
+      columns: @[col("s", akString)],
+      rows: @[rowOf(repeat('p', 30), cell(akString, "v"))],
+    )
+    check renderTable(long, false) == repeat('p', 30) & "  v\n"
+
+  test "renderTable keeps one line per file":
+    let t = TagTable(
+      columns: @[col("note", akString)],
+      rows: @[rowOf("a.txt", cell(akString, "a\nb\tc\rd"))],
+    )
+    check renderTable(t, false) == "a.txt  a b c d\n"
+
+  test "renderTable with no rows or no columns":
+    let empty = TagTable(columns: @[col("count", akInteger)])
+    check renderTable(empty, true) == "file  count\n"
+    check renderTable(empty, false) == ""
+    let bare = TagTable(rows: @[rowOf("a.txt")])
+    check renderTable(bare, true) == "file\na.txt\n"
+
+  test "renderTable pads by characters":
+    let t = TagTable(
+      columns: @[col("count", akInteger)],
+      rows:
+        @[
+          rowOf("é.txt", cell(akInteger, "1")), rowOf("abc.txt", cell(akInteger, "2"))
+        ],
+    )
+    check renderTable(t, false) == "é.txt" & spaces(4) & "1\n" & "abc.txt  2\n"

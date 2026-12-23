@@ -1,4 +1,4 @@
-import std/[options, tables]
+import std/[options, strutils, tables, unicode]
 import nim_sqlite
 import ./database
 import ./metadata
@@ -51,3 +51,59 @@ proc loadTags*(db: DbConn, scope: string): TagTable =
       let columns: AttributeColumns = (row[2], row[3], row[4], row[5])
       result.rows[rowIndex[fileId]].cells[column] =
         decodeAttributeValue(result.columns[column].kind, columns)
+
+const
+  elideLimit = 23
+  elideKeep = 20
+
+func oneLine(text: string): string =
+  ## A table row is one line, so line breaks and tabs become spaces.
+  result = text
+  for ch in result.mitems:
+    if ch in {'\n', '\r', '\t'}:
+      ch = ' '
+
+func elide(text: string): string =
+  if text.runeLen > elideLimit:
+    text.runeSubStr(0, elideKeep) & "..."
+  else:
+    text
+
+func isNumeric(kind: AttributeKind): bool =
+  kind in {akInteger, akReal}
+
+proc renderTable*(table: TagTable, header: bool): string =
+  ## Aligned text table: one line per file, cells separated by two spaces.
+  ## Attribute values longer than 23 characters are elided; file names and
+  ## headers never are. Every line ends in a newline; no lines gives "".
+  var lines: seq[seq[string]]
+  if header:
+    var names = @["file"]
+    for column in table.columns:
+      names.add oneLine(column.name)
+    lines.add names
+  for row in table.rows:
+    var cells = @[oneLine(row.path)]
+    for cell in row.cells:
+      cells.add(
+        if cell.isSome:
+          elide(oneLine(canonicalText(cell.get)))
+        else:
+          ""
+      )
+    lines.add cells
+  var widths = newSeq[int](table.columns.len + 1)
+  for line in lines:
+    for i, text in line:
+      widths[i] = max(widths[i], text.runeLen)
+  for line in lines:
+    var rendered = ""
+    for i, text in line:
+      if i > 0:
+        rendered.add "  "
+      let padding = repeat(' ', widths[i] - text.runeLen)
+      if i > 0 and table.columns[i - 1].kind.isNumeric:
+        rendered.add padding & text
+      else:
+        rendered.add text & padding
+    result.add rendered.strip(leading = false) & "\n"
